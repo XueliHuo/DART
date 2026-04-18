@@ -1,34 +1,14 @@
 <streamstemplate>
       <general_comment>
-         streams template for datm in CESM2_2
-         Two CAM-DART Ensemble Reanalysis efforts have been completed and provide
-         DATM forcing files particularly appropriate for CESM experiments.
-
-         NCAR RDA ds199.1 | DOI: 10.5065/38ED-RZ08
-         Spans 1998_01-2010_12 at 1.875x2.5 degrees resolution every 6 hours
-         a2x6h_Faxa_swndr long_name = "Direct near-infrared incident solar radiation" ;
-         a2x6h_Faxa_swvdr long_name = "Direct visible incident solar radiation" ;
-         a2x6h_Faxa_swndf long_name = "Diffuse near-infrared incident solar radiation" ;
-         a2x6h_Faxa_swvdf long_name = "Diffuse visible incident solar radiation" ;
-
-         NCAR RDA ds345.0 | DOI: 10.5065/JG1E-8525
-         Spans 2010_07-2019_12 at 0.9x1.25 degree resolution
-         a2x1hi_Faxa_swndr long_name = "Direct near-infrared incident solar radiation" ;
-         a2x1hi_Faxa_swvdr long_name = "Direct visible incident solar radiation" ;
-         a2x1hi_Faxa_swndf long_name = "Diffuse near-infrared incident solar radiation" ;
-         a2x1hi_Faxa_swvdf long_name = "Diffuse visible incident solar radiation" ;
-
-         The RDA collections are on spinning disk at NCAR:
-         /glade/collections/rda/data/ds345.0/cpl_unzipped/----/{CASENAME}.cpl_----.ha2x*.YYYY.nc
+         streams template for datm in CESM2_0
+         files originally in /glade/p/rda/data/ds199.1 had some bad flux values
       </general_comment>
 <stream>
       <comment>
-         Stream description file for CPL history 1-hourly Solar data at 0.9x1.25 resolution
+         Stream description file for CPL history 3-hourly Solar data at 0.9x1.25 resolution
       </comment>
       <dataSource>
-         Raeder et al. 80 member CAM/DART reanalysis V2
-         https://rda.ucar.edu/datasets/ds345.0
-         https://doi.org/10.5065/JG1E-8525
+         Raeder et al. 80 member CAM/DART reanalysis
       </dataSource>
       <domainInfo>
          <variableNames>
@@ -39,35 +19,39 @@
             doma_mask     mask
          </variableNames>
          <filePath>
-            /glade/collections/rda/data/ds345.0/cpl_unzipped/NINST
+            /uufs/chpc.utah.edu/common/home/lin-group19/cam_ensemble
          </filePath>
          <fileNames>
-            f.e21.FHIST_BGC.f09_025.CAM6assim.011.cpl_NINST.ha2x1hi.2011.nc
+          CAM_DATM.cpl_NINST.ha2x1dx6h.RUNYEAR.nc
          </fileNames>
       </domainInfo>
       <fieldInfo>
          <variableNames>
-            a2x1hi_Faxa_swndr     swndr
-            a2x1hi_Faxa_swvdr     swvdr
-            a2x1hi_Faxa_swndf     swndf
-            a2x1hi_Faxa_swvdf     swvdf
+            a2x6h_Faxa_swndr     swndr
+            a2x6h_Faxa_swvdr     swvdr
+            a2x6h_Faxa_swndf     swndf
+            a2x6h_Faxa_swvdf     swvdf
          </variableNames>
          <filePath>
-            /glade/collections/rda/data/ds345.0/cpl_unzipped/NINST
+            /uufs/chpc.utah.edu/common/home/lin-group19/cam_ensemble
          </filePath>
          <offset>
-            1800
+            -21600
          </offset>
          <fileNames>
-            f.e21.FHIST_BGC.f09_025.CAM6assim.011.cpl_NINST.ha2x1hi.2011.nc
-            f.e21.FHIST_BGC.f09_025.CAM6assim.011.cpl_NINST.ha2x1hi.2012.nc
-            f.e21.FHIST_BGC.f09_025.CAM6assim.011.cpl_NINST.ha2x1hi.2013.nc
-            f.e21.FHIST_BGC.f09_025.CAM6assim.011.cpl_NINST.ha2x1hi.2014.nc
-            f.e21.FHIST_BGC.f09_025.CAM6assim.011.cpl_NINST.ha2x1hi.2015.nc
-            f.e21.FHIST_BGC.f09_025.CAM6assim.011.cpl_NINST.ha2x1hi.2016.nc
-            f.e21.FHIST_BGC.f09_025.CAM6assim.011.cpl_NINST.ha2x1hi.2017.nc
-            f.e21.FHIST_BGC.f09_025.CAM6assim.011.cpl_NINST.ha2x1hi.2018.nc
-            f.e21.FHIST_BGC.f09_025.CAM6assim.011.cpl_NINST.ha2x1hi.2019.nc
+          CAM_DATM.cpl_NINST.ha2x1dx6h.1998.nc
+          CAM_DATM.cpl_NINST.ha2x1dx6h.1999.nc
+          CAM_DATM.cpl_NINST.ha2x1dx6h.2000.nc
+          CAM_DATM.cpl_NINST.ha2x1dx6h.2001.nc
+          CAM_DATM.cpl_NINST.ha2x1dx6h.2002.nc
+          CAM_DATM.cpl_NINST.ha2x1dx6h.2003.nc
+          CAM_DATM.cpl_NINST.ha2x1dx6h.2004.nc
+          CAM_DATM.cpl_NINST.ha2x1dx6h.2005.nc
+          CAM_DATM.cpl_NINST.ha2x1dx6h.2006.nc
+          CAM_DATM.cpl_NINST.ha2x1dx6h.2007.nc
+          CAM_DATM.cpl_NINST.ha2x1dx6h.2008.nc
+          CAM_DATM.cpl_NINST.ha2x1dx6h.2009.nc
+          CAM_DATM.cpl_NINST.ha2x1dx6h.2010.nc
          </fileNames>
       </fieldInfo>
       <build_streams_documentation>

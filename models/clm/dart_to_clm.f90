@@ -64,6 +64,7 @@ use netcdf_utilities_mod, only : nc_open_file_readonly, &
                                  nc_variable_exists, &
                                  nc_get_dimension_size, &
                                  NF90_MAX_NAME, NF90_MAX_VAR_DIMS
+use random_seq_mod,        only : random_seq_type, init_random_seq, random_gaussian
 
 implicit none
 
@@ -78,6 +79,10 @@ character(len=256) :: dart_to_clm_output_file = 'clm_restart.nc'
 integer            :: repartition_swe = 0
 character(len=256) :: repartition_vhist_file = 'clm_vector_history.nc'
 character(len=256) :: repartition_analysis_file = 'dart_posterior_vector.nc'
+character(len=256) :: forecast_mean_file = 'clm_forecast_mean.nc'
+character(len=256) :: forecast_sd_file = 'clm_forecast_sd.nc'
+character(len=256) :: col_obs_file = 'col_obs.nc'
+integer            :: random_s_seed = 0
 integer            :: verbose = 0
 
 namelist /dart_to_clm_nml/ dart_to_clm_input_file, &
@@ -85,6 +90,10 @@ namelist /dart_to_clm_nml/ dart_to_clm_input_file, &
                            repartition_swe, &
                            repartition_vhist_file, &
                            repartition_analysis_file, &
+                           forecast_mean_file, &
+                           forecast_sd_file, &
+                           col_obs_file, &
+                           random_s_seed, &
                            verbose
 
 !----------------------------------------------------------------------
@@ -391,6 +400,10 @@ integer, intent(in) :: dom_id
 integer, intent(in) :: ncid_dart
 integer, intent(in) :: ncid_clm
 integer             :: ncid_clm_vector, ncid_dart_vector
+integer             :: ncid_forecast_mean, ncid_forecast_sd
+integer             :: ncid_col_obs
+integer             :: counter
+integer             :: max_count = 10000
 character(len=*), parameter :: routine = 'update_snow'
 
 ! Total columns (ncolumn), soil/snow levels (nlevel) and snow levels (nlevsno)
@@ -413,9 +426,10 @@ real(r8) :: dart_ZSNO(nlevsno,ncolumn)
 real(r8) :: dart_ZISNO(nlevsno,ncolumn)
 real(r8) :: dart_H2OLIQ(nlevel,ncolumn)
 real(r8) :: dart_H2OICE(nlevel,ncolumn)
+integer :: dart_SNLSNO(ncolumn)
 
 real(r8) :: clm_H2OSNO(ncolumn)  !(column,time) for vector history
-real(r8) :: clm_SNLSNO(ncolumn)
+integer :: clm_SNLSNO(ncolumn)
 real(r8) :: clm_SNOWDP(ncolumn)
 real(r8) :: clm_DZSNO(nlevsno,ncolumn)
 real(r8) :: clm_ZSNO(nlevsno,ncolumn)
@@ -423,7 +437,18 @@ real(r8) :: clm_ZISNO(nlevsno,ncolumn)
 real(r8) :: clm_H2OLIQ(nlevel,ncolumn)
 real(r8) :: clm_H2OICE(nlevel,ncolumn)
 
-real(r8) :: snlsno(ncolumn)
+real(r8) :: h2osno_pr_mean(ncolumn)  ! for forecast mean
+real(r8) :: h2osno_pr_sd(ncolumn)  ! for forecast sd
+
+real(r8) :: obs_sno(ncolumn)  ! snow obs at column level
+real(r8) :: obs_sno_std(ncolumn)  ! snow observation at column level
+type(random_seq_type) :: random_seq
+real(r8) :: random_value
+real(r8) :: frac_sno(ncolumn)  ! fraction of snow
+real(r8) :: h2osno_no_layers(ncolumn)  !  snow that is not resolved into layers
+
+integer :: snlsno(ncolumn)
+integer :: d_snlsno
 real(r8) :: h2osno_pr(ncolumn)
 real(r8) :: h2osno_po(ncolumn)
 real(r8) :: snowdp_pr(ncolumn)
@@ -504,6 +529,37 @@ else
    call error_handler(E_ERR,routine,string1,source,text2=string2)
 endif
 
+ncid_forecast_mean= nc_open_file_readonly(forecast_mean_file, &
+                 'confirm H2OSNO is in clm_forecast_mean.nc')
+if (nc_variable_exists(ncid_forecast_mean, 'H2OSNO')) then
+   call nc_get_variable(ncid_forecast_mean, 'H2OSNO',  h2osno_pr_mean)
+else
+   write(string1,*)'Snow repartitioning requires forecast mean SWE variable'
+   write(string2,*)'Check for H2OSNO within clm forecast mean'
+   call error_handler(E_ERR,routine,string1,source,text2=string2)
+endif
+
+ncid_forecast_sd= nc_open_file_readonly(forecast_sd_file, &
+                 'confirm H2OSNO is in clm_forecast_sd.nc')
+if (nc_variable_exists(ncid_forecast_sd, 'H2OSNO')) then
+   call nc_get_variable(ncid_forecast_sd, 'H2OSNO',  h2osno_pr_sd)
+else
+   write(string1,*)'Snow repartitioning requires forecast sd SWE variable'
+   write(string2,*)'Check for H2OSNO within clm forecast sd'
+   call error_handler(E_ERR,routine,string1,source,text2=string2)
+endif
+
+ncid_col_obs= nc_open_file_readonly(col_obs_file, &
+                 'confirm col_SWE is in col_obs.nc')
+if (nc_variable_exists(ncid_col_obs, 'col_SWE') .and. nc_variable_exists(ncid_col_obs, 'col_SWE_STD')) then
+   call nc_get_variable(ncid_col_obs, 'col_SWE',  obs_sno)
+   call nc_get_variable(ncid_col_obs, 'col_SWE_STD',  obs_sno_std)
+else
+   write(string1,*)'Snow repartitioning requires col_SWE, col_SWE_STD'
+   write(string2,*)'Check for col_SWE and col_SWE_STD within col_obs_file'
+   call error_handler(E_ERR,routine,string1,source,text2=string2)
+endif
+
 ! Multiple options for clm snow depth variable
 if (nc_variable_exists(ncid_clm, 'SNOW_DEPTH')) then
    call nc_get_variable(ncid_clm, 'SNOW_DEPTH',  clm_SNOWDP)
@@ -515,7 +571,21 @@ else
    call error_handler(E_ERR,routine,string1,source,text2=string2)
 endif
 
+if (nc_variable_exists(ncid_clm, 'frac_sno')) then
+   call nc_get_variable(ncid_clm, 'frac_sno',  frac_sno)
+else
+   write(string1,*)'Snow repartitioning requires frac_sno variable'
+   write(string2,*)'Check for frac_sno within restart file'
+   call error_handler(E_ERR,routine,string1,source,text2=string2)
+endif
 
+if (nc_variable_exists(ncid_clm, 'H2OSNO_NO_LAYERS')) then
+   call nc_get_variable(ncid_clm, 'H2OSNO_NO_LAYERS',  h2osno_no_layers)
+else
+   write(string1,*)'Snow repartitioning requires H2OSNO_NO_LAYERS variable'
+   write(string2,*)'Check for H2OSNO_NO_LAYERS within restart file'
+   call error_handler(E_ERR,routine,string1,source,text2=string2)
+endif
 ! Check for DART state posterior variables.
 ! H2OSNO posterior comes from dart_posterior_vector.nc (filter analysis stage)
 ! whereas all other posterior variables come from dart_posterior.nc
@@ -578,7 +648,7 @@ where (h2oice_pr < 0.0_r8) h2oice_pr = 0.0_r8
 ! The  H2OSNO posterior is taken from DART analysis stage (dart_posterior_vector.nc)
 ! The repartitioning of the updated H2OSNO is based on prior snow relative distribution
 
-h2osno_po = dart_H2OSNO  
+h2osno_po = dart_H2OSNO
 snowdp_po = snowdp_pr
 dzsno_po =  dzsno_pr
 zsno_po = zsno_pr
@@ -603,101 +673,50 @@ h2oice_po = h2oice_pr
 
 PARTITION: do icolumn = 1,ncolumn
       
-   if (h2osno_po(icolumn) < 0.0_r8) then  ! If there IS NOT snow in column...
+   if (h2osno_po(icolumn) <= 0.0_r8) then  ! If there IS NOT snow in column...
 
-      write(*,*)'negative value found: column ',icolumn
+      write(*,*)'negative or zero value found: column ',icolumn
       
       ! Force any existing layers to be near zero but not exactly zero
       ! Leave layer aggregation/initialization to CLM
-      do ilevel=1,-snlsno(icolumn)
+      do c=1,-snlsno(icolumn)
 
+         ilevel = nlevsno-c+1     ! Loop through each snow layer
          h2oliq_po(ilevel,icolumn) = 0.0_r8
-         h2oice_po(ilevel,icolumn) = 0.00000001_r8
-          dzsno_po(ilevel,icolumn) = 0.00000001_r8   
+!         h2oice_po(ilevel,icolumn) = 0.00000001_r8
+!          dzsno_po(ilevel,icolumn) = 0.00000001_r8
+         h2oice_po(ilevel,icolumn) = 0.0_r8
+          dzsno_po(ilevel,icolumn) = 0.0_r8
+          zsno_po(ilevel,icolumn) = 0.0_r8
+          zisno_po(ilevel,icolumn) = 0.0_r8
 
       enddo
 
-      snowdp_po(icolumn) = sum( dzsno_po(:,icolumn))
-      h2osno_po(icolumn) = sum(h2oice_po(:,icolumn))
-
+      snlsno(icolumn) = 0
+      snowdp_po(icolumn) = 0.0_r8
+      h2osno_po(icolumn) = 0.0_r8
    else
       
       if (snlsno(icolumn) < 0) then  ! If there IS snow in the column ...
 
 
+        if (h2osno_pr(icolumn) > 0.0_r8) then
          do c = 1,-snlsno(icolumn)   ! Identify total snow layers to repartition
             
             ! In CLM4 nlevsno=5, but in CLM5 nlevsno=12
             ilevel = nlevsno-c+1     ! Loop through each snow layer 
 
-            ! Calculate the snow density for each layer
-            if (dzsno_pr(ilevel,icolumn) > 0.0_r8) then
-                snowden = (h2oliq_pr(ilevel,icolumn) + h2oice_pr(ilevel,icolumn)) / &
-                dzsno_pr(ilevel,icolumn)
-            else
-                snowden = 0.0_r8
-            endif
+            h2oliq_po(ilevel,icolumn) = h2osno_po(icolumn)/h2osno_pr(icolumn) * h2oliq_pr(ilevel,icolumn)
+            h2oice_po(ilevel,icolumn) = h2osno_po(icolumn)/h2osno_pr(icolumn) * h2oice_pr(ilevel,icolumn)
 
-            ! Calculate the fraction of the SWE in each active layer
-            if (h2osno_pr(icolumn) > 0.0_r8 .and. repartition_swe==1) then
-                wt_swe = (h2oliq_pr(ilevel,icolumn) + h2oice_pr(ilevel,icolumn)) / &
-                          h2osno_pr(icolumn)
-            ! Force all SWE to bottom layer if repartition_swe = 2
-            ! *AND* if level is bottom snow layer
-            elseif (h2osno_pr(icolumn) > 0.0_r8 .and. repartition_swe==2 &
-                    .and. ilevel==nlevsno ) then
-                wt_swe = 1.0_r8
-            ! For all other cases do not allow snow layer to be adjusted
-            else
-                wt_swe = 0.0_r8
-            endif
- 
-            ! Calculate the fraction of liquid (and ice) water in this layer  
-            if ((h2oliq_pr(ilevel,icolumn) + h2oice_pr(ilevel,icolumn)) > 0.0_r8) then
-                 wt_liq = h2oliq_pr(ilevel,icolumn) / &
-                (h2oliq_pr(ilevel,icolumn) + h2oice_pr(ilevel,icolumn))
-                 wt_ice = 1.0_r8 - wt_liq
-            else
-                 wt_liq = 0.0_r8
-                 wt_ice = 0.0_r8
-            endif
+            if (h2oliq_po(ilevel,icolumn) < 0.0_r8) h2oliq_po(ilevel,icolumn) = 0.0_r8
+!            if (h2oliq_po(ilevel,icolumn) <= 0.0_r8) h2oliq_po(ilevel,icolumn) = 0.00000001_r8
+            if (h2oice_po(ilevel,icolumn) < 0.0_r8) h2oice_po(ilevel,icolumn) = 0.0_r8
+!            if (h2oice_po(ilevel,icolumn) <= 0.0_r8) h2oice_po(ilevel,icolumn) = 0.00000001_r8
             
-            ! Calculate the increment for each layer for SWE, assuming identical
-            ! layer distribution (liq,ice) as the prior 
-            ! If there is no increment of column SWE (h2osno_pr-h2osno_po=0) then force gain =0
-            ! and the column will not be re-partitioned for any layers
-            if (abs(h2osno_po(icolumn) - h2osno_pr(icolumn)) > 0.0_r8) then 
-               gain_h2osno = (h2osno_po(icolumn) - h2osno_pr(icolumn)) * wt_swe
-               gain_h2oliq = gain_h2osno * wt_liq
-               gain_h2oice = gain_h2osno * wt_ice
-            else
-               gain_h2osno = 0.0_r8
-               gain_h2oliq = 0.0_r8
-               gain_h2oice = 0.0_r8
-            endif
-            
-            ! Calculate increment for each layer depth, using prior snow density
-            if (snowden > 0.0_r8 ) then
-                gain_dzsno(ilevel,icolumn) = gain_h2osno / snowden
-            else
-                gain_dzsno(ilevel,icolumn) = 0.0_r8
-            endif
-            
-            ! Apply the increment for liquid, ice and depth for each layer.
-            h2oliq_po(ilevel,icolumn) = h2oliq_pr(ilevel,icolumn) + gain_h2oliq
-            h2oice_po(ilevel,icolumn) = h2oice_pr(ilevel,icolumn) + gain_h2oice
-            
-            ! Important to update snow layer dimensions because CLM code relies
-            ! on snow layer thickness for compaction/aggregation snow algorithm
-            ! to function properly            
-            
-            ! Only update snow layer dimensions if column H2OSNO has been adjusted 
-            if (abs(h2osno_po(icolumn) - h2osno_pr(icolumn)) > 0.0_r8) then
-                
-                dzsno_po(ilevel,icolumn) =  dzsno_pr(ilevel,icolumn) + gain_dzsno(ilevel,icolumn)
-             
-                ! For consistency  with updated dzsno_po (thickness)
-                ! also update zsno_po (middle depth) and zisno (top interface depth)
+            dzsno_po(ilevel,icolumn) =  h2osno_po(icolumn)/h2osno_pr(icolumn) * dzsno_pr(ilevel,icolumn)
+            if (dzsno_po(ilevel,icolumn) < 0.0_r8) dzsno_po(ilevel,icolumn) = 0.0_r8
+!                if (dzsno_po(ilevel,icolumn) <= 0.0_r8) dzsno_po(ilevel,icolumn) = 0.00000001_r8
              
                 zisno_po(ilevel,icolumn) = sum(dzsno_po(ilevel:nlevsno,icolumn))*-1.0_r8
             
@@ -706,7 +725,6 @@ PARTITION: do icolumn = 1,ncolumn
                 else
                     zsno_po(ilevel,icolumn) = sum(zisno_po(ilevel:ilevel+1,icolumn))/2.0_r8
                 endif
-            endif
             
             if (abs(h2osno_po(icolumn) - h2osno_pr(icolumn)) &
                 > 0.0_r8 .and. verbose > 2) then
@@ -740,6 +758,7 @@ PARTITION: do icolumn = 1,ncolumn
             endif
              
          enddo
+     endif
       
       endif
       
@@ -749,13 +768,45 @@ PARTITION: do icolumn = 1,ncolumn
       ! on columns that do not require re-partitioning
       if (abs(h2osno_po(icolumn) - h2osno_pr(icolumn)) & 
           > 0.0_r8 .and. snlsno(icolumn) < 0.0_r8) then
-         snowdp_po(icolumn) = snowdp_pr(icolumn) + sum(gain_dzsno(nlevsno+1+snlsno(icolumn):nlevsno,icolumn))
+         snowdp_po(icolumn) = sum(dzsno_po(nlevsno+1+snlsno(icolumn):nlevsno,icolumn))
       else
          snowdp_po(icolumn) = snowdp_pr(icolumn)
       endif
 
+      if (snowdp_po(icolumn) < 0.0_r8) snowdp_po(icolumn) = 0.0_r8
+!      if (snowdp_po(icolumn) <= 0.0_r8) snowdp_po(icolumn) = 0.00000001_r8
+
+     d_snlsno = 0
+      do c=1,-snlsno(icolumn)
+         ilevel = nlevsno-c+1     ! Loop through each snow layer
+         if ((h2oliq_po(ilevel,icolumn) == 0.0_r8 .and. h2oice_po(ilevel,icolumn) == 0.0_r8) .or. dzsno_po(ilevel,icolumn) == 0.0_r8) then  
+             ! If there IS NOT snow in this level...
+          zsno_po(ilevel,icolumn) = 0.0_r8
+          zisno_po(ilevel,icolumn) = 0.0_r8
+          d_snlsno = d_snlsno + 1
+      endif
+      enddo
+
+      snlsno(icolumn) = d_snlsno + snlsno(icolumn)
 
    endif
+        if ( (h2osno_pr_mean(icolumn) == 0.0_r8 .and. h2osno_pr_sd(icolumn) == 0.0_r8) .and. (obs_sno(icolumn) > 0.0_r8 .and. obs_sno_std(icolumn) > 0.0_r8) ) then
+            ! Draw posterior from distribution informed with observation
+            call init_random_seq(random_seq, random_s_seed)
+            do counter=1,max_count
+                random_value = random_gaussian(random_seq,obs_sno(icolumn),obs_sno_std(icolumn))
+                if (random_value > 0) exit
+            enddo
+            !random_value = random_uniform(random_seq)
+            !h2osno_po(icolumn) = 2*random_value*obs_sno(icolumn)
+            h2osno_po(icolumn)  =  random_value
+            !snow_depth = h2osno/frac_sno/average_density.
+            !frac_sno=tanh(0.1*h2osno_po). 
+            !average_density=bdsno=250kg/m3 from clm_varcon or rho_avg=200 from SoilTemperatureMod.F90
+            h2osno_no_layers(icolumn) = h2osno_po(icolumn)
+            frac_sno(icolumn) = tanh(0.1*h2osno_po(icolumn))
+            snowdp_po(icolumn) = h2osno_po(icolumn)/(frac_sno(icolumn)*250) !(denh2o=1000kg/m3, bdsno=250kg/m3 from clm_varcon)
+        endif
 
 enddo PARTITION
 
@@ -765,10 +816,14 @@ enddo PARTITION
  dart_DZSNO  = dzsno_po
  dart_ZSNO   = zsno_po
  dart_ZISNO  = zisno_po
+ dart_SNLSNO = snlsno
 ! Important to update only the manually repartitioned above surface (snow) layers
 ! Keep the subsurface layer values that come from (unpartitioned) DART posterior
- dart_H2OLIQ(1:nlevsno,:) =h2oliq_po(1:nlevsno,:)  
- dart_H2OICE(1:nlevsno,:) =h2oice_po(1:nlevsno,:)
+! dart_H2OLIQ(1:nlevsno,:) =h2oliq_po(1:nlevsno,:)  
+! dart_H2OICE(1:nlevsno,:) =h2oice_po(1:nlevsno,:)
+! Keep the subsurface values same as values in the forecast stage before assimilation.
+ dart_H2OLIQ = h2oliq_po
+ dart_H2OICE = h2oice_po
 
 ! Update the 'clm_array' with repartitioned 'dart_array' similar to 
 ! subroutine replace_values_2D, but with snow variables
@@ -796,6 +851,13 @@ else
    call nc_put_variable(ncid_clm, 'SNOWDP', clm_SNOWDP, routine)
 endif
 
+if (nc_variable_exists(ncid_clm, 'frac_sno')) then
+   call nc_put_variable(ncid_clm, 'frac_sno', frac_sno, routine)
+endif
+
+if (nc_variable_exists(ncid_clm, 'H2OSNO_NO_LAYERS')) then
+   call nc_put_variable(ncid_clm, 'H2OSNO_NO_LAYERS', h2osno_no_layers, routine)
+endif
 ! UPDATE SNOW LAYER THICKNESS
 VarID=get_varid_from_varname(dom_id, 'DZSNO')
 ! Identify location of missing_values and FillValues to prevent updates (masking)  
@@ -823,6 +885,8 @@ if (get_has_missing_value(dom_id,VarID)) call get_FillValue(    dom_id,VarID,spe
 call Compatible_Variables('ZISNO', ncid_dart, ncid_clm, varsize)
 where(dart_ZISNO /= special) clm_ZISNO = dart_ZISNO
 call nc_put_variable(ncid_clm, 'ZISNO', clm_ZISNO, routine)
+
+call nc_put_variable(ncid_clm, 'SNLSNO', dart_SNLSNO, routine)
 
 ! UPDATE LIQUID LAYER
 VarID=get_varid_from_varname(dom_id, 'H2OSOI_LIQ')

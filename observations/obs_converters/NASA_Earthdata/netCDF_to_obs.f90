@@ -90,6 +90,7 @@ use netcdf
 
 implicit none
 
+! version controlled file description for error handling, do not edit
 character(len=*), parameter :: source   = 'netCDF_to_obs.f90'
 
 integer, parameter :: NUM_COPIES = 1
@@ -115,6 +116,7 @@ type(time_type)         :: obs_time
 
 real(r8), allocatable :: Latitude(:), Longitude(:)
 real(r8), allocatable :: observation(:,:)
+real(r8), allocatable :: observationstd(:,:)
 real(digits12), allocatable :: obstime(:)
 
 integer :: ndims, idimension, ntimes, timedimid
@@ -132,6 +134,7 @@ character(len=256) :: input_file      = ''
 character(len=256) :: input_file_list = ''
 character(len=256) :: output_file_base = 'obs_seq.out'
 character(len=256) :: observation_varname
+character(len=256) :: observationstd_varname
 character(len=256) :: observation_type
 logical            :: debug           = .false.
 real(r8)           :: lon_bounds(2) = (/   0.0_r8, 360.0_r8 /)
@@ -139,11 +142,12 @@ real(r8)           :: lat_bounds(2) = (/ -90.0_r8,  90.0_r8 /)
 
 ! must include representation error, which depends on model/data grid size,
 real(r8) :: obs_error_standard_deviation = 0.2
+real(r8) :: valueforzerostd
 
 namelist /netCDF_to_obs_nml/ &
    input_file, input_file_list, output_file_base, &
-   observation_varname, observation_type, &
-   debug, obs_error_standard_deviation, &
+    observation_varname, observationstd_varname,observation_type, &
+    debug, valueforzerostd, &
    lon_bounds, lat_bounds
 
 call set_calendar_type(GREGORIAN)
@@ -237,6 +241,7 @@ fileloop: do      ! until out of files
    allocate(Latitude(nlat))
    allocate(Longitude(nlon))
    allocate(observation(nlon,nlat))  ! just for one slab
+   allocate(observationstd(nlon,nlat))  ! just for one slab
 
    call nc_get_variable(ncid, 'lon', Longitude)
    call nc_get_variable(ncid, 'lat',  Latitude)
@@ -269,6 +274,9 @@ fileloop: do      ! until out of files
 
       call getvar_real_2d(ncid, observation_varname, observation, dmiss=missing_value, &
                            nc_start=ncstart(1:ndims), nc_count=nccount(1:ndims))
+! Read in the STD values
+      call getvar_real_2d(ncid, observationstd_varname, observationstd, &
+          nc_start=ncstart(1:ndims), nc_count=nccount(1:ndims))
 
       latloop: do j = 1, nlat
          lat = Latitude(j)
@@ -281,13 +289,19 @@ fileloop: do      ! until out of files
             if ( lon > lon_bounds(2) ) cycle lonloop
 
             if (observation(i,j) == missing_value ) cycle lonloop
+            ! The following is to detect the NaN value defined as _FillValue in nc which is not a right way.
+            ! NaN is not equal to anything, even itself. NaN value should not go into obs_seq files.
+            if (observation(i,j) /= observation(i,j)) cycle lonloop
+
 
             !------------------------------------------------------------------
             ! Create observation
             
 
-            vertvalue  = -888888.0_r8  ! does not matter for LAI
+            vertvalue  = 0.0_r8  ! does not matter for LAI
             qc         = 0       ! they are all good
+            obs_error_standard_deviation = observationstd(i,j)
+            if (obs_error_standard_deviation == 0) obs_error_standard_deviation = valueforzerostd
 
             call create_3d_obs(lat, lon, vertvalue, VERTISUNDEF, &
                          observation(i,j), obs_type_integer, &
@@ -339,6 +353,7 @@ fileloop: do      ! until out of files
    deallocate(Latitude)
    deallocate(Longitude)
    deallocate(observation)
+   deallocate(observationstd)
 
    call nc_close_file(ncid)
    filenum = filenum + 1

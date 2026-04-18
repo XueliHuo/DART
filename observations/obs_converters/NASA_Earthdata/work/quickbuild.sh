@@ -18,6 +18,7 @@ AMSR_E_L2_to_obs
 LPRM_L3_to_obs
 advance_time
 netCDF_to_obs
+netCDF_to_obs_ori
 obs_seq_to_netcdf
 )
 

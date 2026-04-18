@@ -23,12 +23,51 @@
 # For list of the pre-defined component sets: ./query_config --compsets
 # To create a variant compset, see the CESM documentation and carefully
 # incorporate any needed changes into this script.
+# BMR 7/26/21
+# Simulation identical to clm5_assim_maxstate_diag using DART_git version:
+# 
+#
+# commit a97102c633eb86735a31e04105b6b2bab13dd01e
+# Merge: 5bd5c9a 83f4e95
+# Author: braczka <brett.raczka@utah.edu>
+# Date:   Wed May 13 14:27:21 2020 -0600
+#
+# Merge branch 'timhoar-monthly_diags' into CLM5_WUSA
+#
+# commit 83f4e958ecfa1c459452e688d68c1943d8788049
+# Author: Tim Hoar <thoar@ucar.edu>
+# Date:   Thu May 7 15:06:12 2020 -0600
+#
+# This allows for diagnostics on a monthly timescale -- with restrictions.
+#             
+# The bin centers can be on the same day of each month (i.e. Feb 30 is not allowed)
+# so center the bin on the first day of the month and avoid problems.
+# The bin separation can be monthly, that's well defined.
+# Monthly bin widths are not so well-defined, so it is not allowed.
+#
+# commit 5bd5c9ab97e220f77aba483f573f332c1eb30aba
+# Merge: 39308fa 5796bf9
+# Author: Tim Hoar <thoar@ucar.edu>
+# Date:   Tue Apr 28 13:45:57 2020 -0600
+#
+# Merge pull request #14 from timhoar/public_pr13
+#                                    
+# fixing logic of obs_seq_to_netcdf
+
 # ==============================================================================
 
-setenv cesmtag        my_cesm_sandbox
-setenv resolution     f09_f09_mg17
-setenv compset        2000_DATM%GSWP3v1_CLM50%BGC-CROP_SICE_SOCN_MOSART_SGLC_SWAV
-setenv num_instances  5
+#setenv cesmtag        clm5.0
+setenv cesmtag        release-clm5.0.03
+setenv resolution     CLM_USRDAT
+setenv compset        I2000Clm50BgcCropGs
+setenv num_instances  80
+
+setenv PROCESSORS  2
+# We will use 160 cpus on Notchpeak. That equals to two 52-cpu nodes and one 56-cpu node.
+
+# processors is cpus assigned per instance. For 1 assimilation --> 80 cpus.
+# # for Kingspeak 16 cpus/node:  So  5 nodes per 80 cpus
+# # For Notchpeak 52 cpus/node:  So ~1.5 nodes per 80 cpus
 
 # Since this example was tested while assimilating solar induced fluorescence,
 # we are using 'SIF' in the CASE. Assimilating SIF requires the use_SourceMods
@@ -37,7 +76,7 @@ setenv num_instances  5
 if (${num_instances} == 1) then
    setenv CASE clm5_f09_pmo_SIF
 else
-   setenv CASE clm5_f09_assim_e${num_instances}
+   setenv CASE clm5_build_e${num_instances}_python2718
 endif
 
 # ==============================================================================
@@ -76,7 +115,10 @@ endif
 # biogeophys/CanopyFluxesMod.F90,PhotosynthesisMod.F90 calculate SIF
 
 setenv use_SourceMods TRUE
-setenv SourceModDir   ~/SourceMods_release-cesm2.2.01/SourceMods
+setenv SourceModDir   ~/SourceMods_CLM5.0.03/SourceMods
+
+## Confirm lnd_import_export.F90; ~/biogeochem/CNBalanceCheckMod.F90; ~/biogeochem/CNPrecisionControlMod.F90
+## ~/biogeophys/Photosynthesis.F90; ~/biogeophys/CanopyFluxesMod.F90
 
 # ==============================================================================
 # Directories:
@@ -86,7 +128,7 @@ setenv SourceModDir   ~/SourceMods_release-cesm2.2.01/SourceMods
 #              configuration files will be stored.  This should probably not
 #              be on a fileystem that is scrubbed.
 #              This script WILL DELETE any existing caseroot, so this script,
-#              and other useful things should be kept elsewhere.
+#              and other useful things should be kept elsewhere
 # rundir       Defines the location of the CESM run directory.  Will need large
 #              amounts of disk space, generally on a scratch partition.
 # exeroot      Defines the location of the CESM executable directory , where the
@@ -98,10 +140,15 @@ setenv SourceModDir   ~/SourceMods_release-cesm2.2.01/SourceMods
 #              not be on a scratch partition unless the long-term archiver is 
 #              invoked to move these files to permanent storage.
 
-setenv cesmdata         /glade/p/cesmdata/cseg/inputdata
-setenv cesmroot         /glade/work/${USER}/CESM/${cesmtag}
-setenv caseroot         /glade/work/${USER}/cases/${cesmtag}/${CASE}
-setenv cime_output_root /glade/scratch/${USER}/${cesmtag}/${CASE}
+#setenv cesmdata         /scratch/general/nfs1/${USER}/inputdata
+#setenv cesmroot         /uufs/chpc.utah.edu/common/home/${USER}/${cesmtag}
+#setenv caseroot         /uufs/chpc.utah.edu/common/home/lin-group10/bmr/${cesmtag}/${CASE}
+#setenv cime_output_root /scratch/general/nfs1/${USER}/${cesmtag}/${CASE}
+
+setenv cesmdata         /uufs/chpc.utah.edu/common/home/u0983603/braczka/inputdata
+setenv cesmroot         /uufs/chpc.utah.edu/common/home/${USER}/CESM/ctsm/${cesmtag}
+setenv caseroot         /uufs/chpc.utah.edu/common/home/${USER}/CESM/case/${CASE}
+setenv cime_output_root /scratch/general/vast/${USER}/${CASE}
 setenv rundir           ${cime_output_root}/run
 setenv exeroot          ${cime_output_root}/bld
 setenv archdir          ${cime_output_root}/archive
@@ -115,8 +162,9 @@ setenv archdir          ${cime_output_root}/archive
 #              month. 'baseobsdir' will be inserted into the appropriate scripts.
 # ==============================================================================
 
-setenv dartroot               /glade/work/${USER}/git/DART_public
-setenv baseobsdir             /glade/p/cisl/dares/Observations/land
+#setenv dartroot               /uufs/chpc.utah.edu/common/home/lin-group10/bmr/DART
+setenv dartroot               /uufs/chpc.utah.edu/common/home/u6051105/DART
+setenv baseobsdir             /uufs/chpc.utah.edu/common/home/lin-group10/bmr/obstodart/products
 setenv pmo_input_baseobsdir   /glade/p/cisl/dares/Observations/land/pmo/input
 setenv pmo_output_baseobsdir  /glade/p/cisl/dares/Observations/land/pmo/output
 
@@ -134,21 +182,21 @@ setenv pmo_output_baseobsdir  /glade/p/cisl/dares/Observations/land/pmo/output
 # startdate  The date used as the starting date for the hybrid run.
 # ==============================================================================
 
-setenv refcase      clm5.0.06_f09_80
-setenv refyear      2011
+setenv refcase      clm5_spin80_newICb
+setenv refyear      2037
 setenv refmon       01
 setenv refday       01
 setenv reftod       00000
 setenv refdate      ${refyear}-${refmon}-${refday}
 setenv reftimestamp ${refyear}-${refmon}-${refday}-${reftod}
 
-setenv stagedir /glade/p/cisl/dares/RDA_strawman/CESM_ensembles/CLM/CLM5BGC-Crop/ctsm_${reftimestamp}
+setenv stagedir /uufs/chpc.utah.edu/common/home/u0981255/sc2/clm5_spin80_newICb/run
 
 # In a hybrid configuration, you can set the startdate to whatever you want.
 # It does not have to match the reference (although changing the month/day seems bad).
 # runtime settings:
 
-setenv start_year    2011
+setenv start_year    1998
 setenv start_month   01
 setenv start_day     01
 setenv start_tod     00000
@@ -173,37 +221,42 @@ setenv TRUTHinstance 80
 # stop_n        Number of time units in each forecast
 # resubmit      How many job steps to run on continue runs (should be 0 initially)
 
-setenv stop_option  nhours
-setenv stop_n       24
+setenv stop_option  ndays
+setenv stop_n       1
 setenv resubmit     0
 
-# clm_dtime     CLM dynamical timestep (in seconds). 1800 is the default
+# clm_dtime     CLM dynamical timestep (in seconds) ... 1800 is the default
 # h1nsteps      is the number of time steps to put in a single CLM .h1. file
 #               DART needs to know this and the only time it is known is during
 #               this configuration step. Changing the value later has no effect.
 
 @ clm_dtime = 1800
-@ h1nsteps = $stop_n * 3600 / $clm_dtime
+# @ h1nsteps = $stop_n * 3600 / $clm_dtime
+# Can only use h1nsteps formula when stop_option is a predictable time length
+# e.g. days (not months)
+# Will manually set this in user_nl_clm
 
 # ==============================================================================
 # Settings for the data atmosphere
 
-setenv stream_year_align 2011
-setenv stream_year_first 2011
-setenv stream_year_last  2019
+setenv stream_year_align 1998
+setenv stream_year_first 1998
+setenv stream_year_last  2010
 
 # ==============================================================================
 # machine-specific commands:
 
-setenv project      P86850054
-setenv machine      cheyenne
+setenv project      9999
+#setenv machine      kingspeak
+setenv machine      notchpeak
 
 # The CESM compile step takes enough resource that Cheyenne requires a wrapper
 # If your platform does not have this restriction, set BUILD_WRAPPER to '' 
 # setenv BUILD_WRAPPER ''
-setenv BUILD_WRAPPER "qcmd -q share -l select=1 -A $project --"
-setenv nodes_per_instance 2
-setenv number_of_threads 1
+setenv BUILD_WRAPPER ''
+# Comment out for Notchpeak which only has 5 nodes in total
+# setenv nodes_per_instance 4
+# setenv number_of_threads 1
 
 # ==============================================================================
 # The FORCE  options are not optional. You may need to specify full paths

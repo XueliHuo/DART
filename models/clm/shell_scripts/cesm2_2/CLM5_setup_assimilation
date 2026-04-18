@@ -24,18 +24,21 @@
 
 source DART_params.csh
 
+# BMR Modify the configuration files based on kingspeak/notchpeak UTAH CHPC
+${COPY} /uufs/chpc.utah.edu/common/home/${USER}/.cime/config_batch.xml_${machine} /uufs/chpc.utah.edu/common/home/${USER}/.cime/config_batch.xml
+#${COPY} /uufs/chpc.utah.edu/common/home/u0983603/.cime/config_machines.xml_${machine} /uufs/chpc.utah.edu/common/home/u0983603/.cime/config_machines.xml
+
 # Prevent accidental removal of an experiment.
 # If you want to replace the experiment, you have to manually
 # remove the directories. 
 
 if ( -e ${caseroot} ) then
-   echo "WARNING : ${caseroot} already exists."
+   echo "WARNING : ${caseroot} exists."
    echo "EXISTING: ${caseroot}"
    echo "EXISTING: ${exeroot}"
    echo "EXISTING: ${rundir}"
-   echo "These directories need to be removed or the case must be renamed"
    echo "WARNING : Stopping."
-   exit
+#   exit
 endif
 
 # ==============================================================================
@@ -43,15 +46,16 @@ endif
 #
 # run_queue, run_time, st_archive_queue, st_archive_time may be changed at any time
 
-setenv run_queue regular
-setenv run_time 00:30:00
+setenv run_queue default
+setenv timewall 00:30:00
+
 
 # the short-term archiver is turned off (initially?) to let you explore the
 # run directory
 
 setenv short_term_archiver off
-setenv st_archive_queue share
-setenv st_archive_time 06:00:00
+setenv st_archive_queue default
+setenv st_archive_time 00:25:00
 
 # ==============================================================================
 # Create the case - this creates the CASEROOT directory.
@@ -74,6 +78,9 @@ echo "removing old files from ${rundir}"
 ${REMOVE} ${caseroot}
 ${REMOVE} ${exeroot}
 ${REMOVE} ${rundir}
+
+
+
 ${cesmroot}/cime/scripts/create_newcase  --res  ${resolution} \
                                          --mach ${machine} \
                                          --compset ${compset} \
@@ -81,6 +88,7 @@ ${cesmroot}/cime/scripts/create_newcase  --res  ${resolution} \
                                          --project ${project} \
                                          --run-unsupported \
                                          --ninst ${num_instances} \
+                                         --pecount ${PROCESSORS} \
                                          --multi-driver || exit 2
 
 # ==============================================================================
@@ -124,6 +132,8 @@ endif
 ./xmlchange STOP_OPTION=${stop_option}
 ./xmlchange STOP_N=${stop_n}
 ./xmlchange RESUBMIT=${resubmit}
+./xmlchange REST_OPTION=${stop_option}
+./xmlchange REST_N=${stop_n}
 
 ./xmlchange CALENDAR=GREGORIAN
 ./xmlchange CIME_OUTPUT_ROOT=${cime_output_root}
@@ -174,6 +184,24 @@ endif
 # pnetcdf is default
 ./xmlchange PIO_TYPENAME=pnetcdf
 
+## ATM and LND domain specific edits for CLM5_WUSA
+
+./xmlchange ATM_DOMAIN_PATH=/uufs/chpc.utah.edu/common/home/u0981255/clm5.0/cime/scripts/arquivosadaptados  
+# For some reason the atm domain is not being set correctly with these commands... 
+# This is also done  manually via namelist
+./xmlchange LND_DOMAIN_PATH=/uufs/chpc.utah.edu/common/home/u0981255/clm5.0/cime/scripts/arquivosadaptados
+
+
+# WESTERN domain file with Western states mask
+# /uufs/chpc.utah.edu/common/home/u0981255/clm5.0/cime/scripts/...
+# arquivosadaptados/domain.lnd.fv0.9x1.25_gx1v7.151020_wusa2_{state-2-letter-abbreviation}.nc.
+  ./xmlchange ATM_DOMAIN_FILE=domain.lnd.fv0.9x1.25_gx1v7.151020_wusa2_wstatesmask.nc
+  ./xmlchange LND_DOMAIN_FILE=domain.lnd.fv0.9x1.25_gx1v7.151020_wusa2_wstatesmask.nc
+  ./xmlchange -a CLM_CONFIG_OPTS='-nofire'
+
+# DIN_LOC_ROOT
+  ./xmlchange DIN_LOC_ROOT=/uufs/chpc.utah.edu/common/home/u6051105/group19_hxl/inputdata
+
 # Task layout:
 # Set the nodes_per_instance below to match your case.
 # By computing task counts like we do below, we guarantee each instance uses
@@ -181,33 +209,40 @@ endif
 # CIME interprets a negative task count as representing the number of nodes.
 # On Cheyenne (at least) using multiple threads is not recommended.
 
-@ nthreads = ${number_of_threads}
+# Comment out for Notchpeak which only has 5 nodes in total
+# @ nthreads = ${number_of_threads}
 
-@ atm_tasks = -1 * ${nodes_per_instance}
-@ cpl_tasks = -1 * ${nodes_per_instance}
-@ ocn_tasks = -1 * ${nodes_per_instance}
-@ wav_tasks = -1 * ${nodes_per_instance}
-@ glc_tasks = -1 * ${nodes_per_instance}
-@ ice_tasks = -1 * ${nodes_per_instance}
-@ rof_tasks = -1 * ${nodes_per_instance}
-@ lnd_tasks = -1 * ${nodes_per_instance}
-@ esp_tasks = -1 * ${nodes_per_instance}
+#@ atm_tasks = -1 * ${nodes_per_instance}
+#@ cpl_tasks = -1 * ${nodes_per_instance}
+#@ ocn_tasks = -1 * ${nodes_per_instance}
+#@ wav_tasks = -1 * ${nodes_per_instance}
+#@ glc_tasks = -1 * ${nodes_per_instance}
+#@ ice_tasks = -1 * ${nodes_per_instance}
+#@ rof_tasks = -1 * ${nodes_per_instance}
+#@ lnd_tasks = -1 * ${nodes_per_instance}
+#@ esp_tasks = -1 * ${nodes_per_instance}
 
-./xmlchange ROOTPE_ATM=0,NTHRDS_ATM=$nthreads,NTASKS_ATM=$atm_tasks
-./xmlchange ROOTPE_CPL=0,NTHRDS_CPL=$nthreads,NTASKS_CPL=$cpl_tasks
-./xmlchange ROOTPE_OCN=0,NTHRDS_OCN=$nthreads,NTASKS_OCN=$ocn_tasks
-./xmlchange ROOTPE_WAV=0,NTHRDS_WAV=$nthreads,NTASKS_WAV=$wav_tasks
-./xmlchange ROOTPE_GLC=0,NTHRDS_GLC=$nthreads,NTASKS_GLC=$glc_tasks
-./xmlchange ROOTPE_ICE=0,NTHRDS_ICE=$nthreads,NTASKS_ICE=$ice_tasks
-./xmlchange ROOTPE_ROF=0,NTHRDS_ROF=$nthreads,NTASKS_ROF=$rof_tasks
-./xmlchange ROOTPE_LND=0,NTHRDS_LND=$nthreads,NTASKS_LND=$lnd_tasks
-./xmlchange ROOTPE_ESP=0,NTHRDS_ESP=$nthreads,NTASKS_ESP=$esp_tasks
+# Comment out for Kingspeak
+#./xmlchange ROOTPE_ATM=0,NTHRDS_ATM=$nthreads,NTASKS_ATM=$atm_tasks
+#./xmlchange ROOTPE_CPL=0,NTHRDS_CPL=$nthreads,NTASKS_CPL=$cpl_tasks
+#./xmlchange ROOTPE_OCN=0,NTHRDS_OCN=$nthreads,NTASKS_OCN=$ocn_tasks
+#./xmlchange ROOTPE_WAV=0,NTHRDS_WAV=$nthreads,NTASKS_WAV=$wav_tasks
+#./xmlchange ROOTPE_GLC=0,NTHRDS_GLC=$nthreads,NTASKS_GLC=$glc_tasks
+#./xmlchange ROOTPE_ICE=0,NTHRDS_ICE=$nthreads,NTASKS_ICE=$ice_tasks
+#./xmlchange ROOTPE_ROF=0,NTHRDS_ROF=$nthreads,NTASKS_ROF=$rof_tasks
+#./xmlchange ROOTPE_LND=0,NTHRDS_LND=$nthreads,NTASKS_LND=$lnd_tasks
+#./xmlchange ROOTPE_ESP=0,NTHRDS_ESP=$nthreads,NTASKS_ESP=$esp_tasks
 
-./xmlchange --subgroup case.run --id JOB_QUEUE          --val ${run_queue}
-./xmlchange --subgroup case.run --id JOB_WALLCLOCK_TIME --val ${run_time}
+
+./xmlchange --subgroup case.run --id JOB_WALLCLOCK_TIME --val ${timewall}
+#./xmlchange --subgroup case.st_archive --id JOB_WALLCLOCK_TIME --val ${st_archive_time}
 
 echo "setting up the case ... "
 
+#module --force purge
+
+#module list
+#which python
 ./case.setup || exit 4
 
 echo "case setup finished."
@@ -219,7 +254,6 @@ if (${short_term_archiver} == 'off') then
    ./xmlchange DOUT_S=FALSE
 else
    ./xmlchange DOUT_S=TRUE
-   ./xmlchange --subgroup case.st_archive --id JOB_QUEUE          --val ${st_archive_queue}
    ./xmlchange --subgroup case.st_archive --id JOB_WALLCLOCK_TIME --val ${st_archive_time}
 endif
 
@@ -230,12 +264,20 @@ endif
 ./xmlchange INFO_DBUG=0
 
 # ==============================================================================
-# Use the stream template that has all CAM reanalysis years available.
+# If the experiment only spans one year, copy a stream template for a single year
+# otherwise, use 'all' the years.
 
+if (${stream_year_first} == ${stream_year_last}) then
+   set STREAMFILE_SOLAR        = datm.streams.txt.CPLHISTForcing.Solar_single_year
+   set STREAMFILE_STATE1HR     = datm.streams.txt.CPLHISTForcing.State1hr_single_year
+   set STREAMFILE_STATE3HR     = datm.streams.txt.CPLHISTForcing.State3hr_single_year
+   set STREAMFILE_NONSOLARFLUX = datm.streams.txt.CPLHISTForcing.nonSolarFlux_single_year
+else
    set STREAMFILE_SOLAR        = datm.streams.txt.CPLHISTForcing.Solar_complete
    set STREAMFILE_STATE1HR     = datm.streams.txt.CPLHISTForcing.State1hr_complete
    set STREAMFILE_STATE3HR     = datm.streams.txt.CPLHISTForcing.State3hr_complete
    set STREAMFILE_NONSOLARFLUX = datm.streams.txt.CPLHISTForcing.nonSolarFlux_complete
+endif
 
 # ==============================================================================
 # Modify namelist templates for each instance.
@@ -259,14 +301,14 @@ while ( $inst <= $num_instances )
    set FILE2 = datm.streams.txt.CPLHISTForcing.State1hr_${inst_string}
    set FILE3 = datm.streams.txt.CPLHISTForcing.State3hr_${inst_string}
    set FILE4 = datm.streams.txt.CPLHISTForcing.nonSolarFlux_${inst_string}
-   set DOMAINFILE = '/glade/p/cesmdata/cseg/inputdata/share/domains/domain.lnd.fv0.9x1.25_gx1v7.151020.nc'
+   set DOMAINFILE = '/uufs/chpc.utah.edu/common/home/u0981255/clm5.0/cime/scripts/arquivosadaptados/domain.lnd.fv0.9x1.25_gx1v7.151020_wusa2_wstatesmask.nc'
 
    echo "domainfile = '${DOMAINFILE}'" >> ${fname}
    echo "streams = '$FILE1 $stream_year_align $stream_year_first $stream_year_last',"  >> ${fname}
    echo "          '$FILE2 $stream_year_align $stream_year_first $stream_year_last',"  >> ${fname}
    echo "          '$FILE3 $stream_year_align $stream_year_first $stream_year_last',"  >> ${fname}
    echo "          '$FILE4 $stream_year_align $stream_year_first $stream_year_last',"  >> ${fname}
-   echo "          'datm.streams.txt.presaero.clim_2000_${inst_string} 2000 2000 2000'" >> ${fname}
+   echo "          'datm.streams.txt.presaero.clim_2000_${inst_string} ${stream_year_align} 2000 2000'" >> ${fname}
    echo "vectors  = 'u:v' "     >> ${fname}
    echo "mapmask  = 'nomask', " >> ${fname}
    echo "           'nomask', " >> ${fname}
@@ -279,6 +321,7 @@ while ( $inst <= $num_instances )
 
    # Create stream files for each ensemble member
    set SOURCEDIR = ${dartroot}/models/clm/shell_scripts/cesm2_2
+
    ${COPY} ${SOURCEDIR}/${STREAMFILE_SOLAR}         user_${FILE1} || exit 5
    ${COPY} ${SOURCEDIR}/${STREAMFILE_STATE1HR}      user_${FILE2} || exit 5
    ${COPY} ${SOURCEDIR}/${STREAMFILE_STATE3HR}      user_${FILE3} || exit 5
@@ -335,29 +378,60 @@ while ( $inst <= $num_instances )
 
 
 
+   # IMPLEMENT same masking here as in the domain file
+   echo "fsurdat = '/uufs/chpc.utah.edu/common/home/u0981255/clm5.0/cime/scripts/arquivosadaptados/surfdata_0.9x1.25_78pfts_CMIP6_simyr2000_c170824_wusa2.nc'" >> ${fname}
    echo "finidat = '"${refcase}.clm2_${inst_string}.r.${reftimestamp}.nc"'" >> ${fname}
    echo "use_init_interp = .true."                                          >> ${fname}
-   echo "init_interp_fill_missing_with_natveg = .true."                     >> ${fname}
-   echo "use_lch4 = .false."                                                >> ${fname}
    echo "hist_empty_htapes = .true."                                        >> ${fname}
-   echo "hist_fincl1 = 'NEP','H2OSOI','SMINN_vr','LITR1N_vr','TSOI','EFLX_LH_TOT','TLAI','FSDSVDLN','FSDSVILN','PARVEGLN'"   >> ${fname}
-   echo "hist_fincl2 = 'NEP','FSH','EFLX_LH_TOT_R','GPP'"                   >> ${fname}
-   echo "hist_fincl3 = 'NEE','H2OSNO','TLAI','TWS','SOILC_vr','SOIL1N_vr','LEAFN','SMP'"  >> ${fname}
-   echo "hist_nhtfrq = -$stop_n,1,-$stop_n"                                 >> ${fname}
-   echo "hist_mfilt  = 1,$h1nsteps,1"                                       >> ${fname}
-   echo "hist_avgflag_pertape = 'A','A','I'"                                >> ${fname}
-   echo "hist_dov2xy = .true.,.true.,.false."                               >> ${fname}
-   echo "hist_type1d_pertape = ' ',' ',' '"                                 >> ${fname}
-  
- # ===========================================================================
-   set fname = "user_nl_mosart_${inst_string}"
+   echo "init_interp_fill_missing_with_natveg = .true."          >> ${fname}
+   echo "hist_fincl1 = 'TLAI','LEAFC','LIVESTEMC','DEADSTEMC','FROOTC','LIVECROOTC','DEADCROOTC',\
+                        'TOTSOMC','TOTLITC','TOTSOMC_1m','TOTLITC_1m',\
+                        'TOTVEGC','TOTECOSYSC',\
+                        'GPP','ER','SR','AGNPP','NEP','NEE',\
+                        'FSH','EFLX_LH_TOT',\
+                        'QFLX_EVAP_TOT','QSOIL','QVEGE','QVEGT','QFLX_EVAP_VEG',\
+                        'FSR','FSDS',\
+                        'TSA','TREFMXAV','TREFMNAV','RH2M',\
+                        'FSNO','FSNO_EFF',\
+                        'ELAI','ESAI',\
+                        'FSA','PARVEGLN','SNOCAN',\
+                        'LEAFN','SIFESCN','VCMX25T','Vcmx25Z','JMX25T','Jmx25Z',\
+                        'H2OSNO','H2OSNO_TOP','SNOW_DEPTH','SNOWDP','SNOWLIQ','SNOWICE',\
+                        'SNO_LIQH2O','SNO_ICE','SNOW_PERSISTENCE',\
+                        'TOTSOILLIQ','TOTSOILICE','SOILLIQ','SOILICE','SOILWATER_10CM',\
+                        'BTRANMN','H2OSOI','GSSUN','GSSHA','GSSUNLN','GSSHALN',\
+                        'KSOIL','KROOT','SMP','VEGWP',\
+                        'TV','TVEGD10','TVEGN10','TWS','FSUN','COSZEN',\
+                        'LIQCAN','RAIN','SNOW',\
+                        'QOVER','QINFL','QDRAI','QDRAI_XS',\
+                        'QSNOEVAP','QFLX_SNOW_DRAIN',\
+                        'QFLX_SNOW_GRND','QFLX_SOLIDDEW_TO_TOP_LAYER','QFLX_SOLIDEVAP_FROM_TOP_LAYER',\
+                        'QFLX_LIQ_GRND','QFLX_LIQDEW_TO_TOP_LAYER','QFLX_LIQEVAP_FROM_TOP_LAYER'" >> ${fname}
+   echo "hist_fincl2 = 'ELAI','LEAFC','LIVESTEMC','DEADSTEMC','H2OSNO','SIFESCN','LEAFN',\
+                        'TLAI','TSAI','VCMX25T','Vcmx25Z','JMX25T','Jmx25Z',\
+                        'TV','BTRANMN','H2OSOI','GSSUN','GSSUNLN','GSSHA','GSSHALN',\
+                        'KSOIL','KROOT','SMP','VEGWP',\
+                        'LIQCAN','RAIN','SNOW',\
+                        'QOVER','QINFL','QDRAI','QDRAI_XS',\
+                        'QSNOEVAP','QFLX_SNOW_DRAIN',\
+                        'QFLX_SNOW_GRND','QFLX_SOLIDDEW_TO_TOP_LAYER','QFLX_SOLIDEVAP_FROM_TOP_LAYER',\
+                        'QFLX_LIQ_GRND','QFLX_LIQDEW_TO_TOP_LAYER','QFLX_LIQEVAP_FROM_TOP_LAYER'" >> ${fname}
+   echo "hist_nhtfrq = 0,-24"                                     	>> ${fname}
+   echo "hist_mfilt  = 1,1"                                       	>> ${fname}
+   echo "hist_avgflag_pertape = 'A','A'"                          	>> ${fname}
+   echo "hist_dov2xy = .true.,.true."                             	>> ${fname}
+   echo "hist_type1d_pertape = ' ',' '"                           	>> ${fname}
+#   echo "dtime = $clm_dtime"                                                >> ${fname}
+   echo "fire_method = 'nofire'"                                            >> ${fname}
+
+   # ===========================================================================
+#   set fname = "user_nl_mosart_${inst_string}"
    # ===========================================================================
 
    # We are explicitly constructing the 'finidat_rtm' to match what is getting
    # staged by the 'stage_cesm_files' script.
-   # If this file is not available or you do not want stage this file set finidat_rtm = ' '.
 
-   echo "finidat_rtm = '"${refcase}.mosart_${inst_string}.r.${reftimestamp}.nc"'" >> ${fname}
+#   echo "finidat_rtm = '"${refcase}.mosart_${inst_string}.r.${reftimestamp}.nc"'" >> ${fname}
 
 
    @ inst ++
@@ -386,18 +460,8 @@ cat << EndOfText >! stage_cesm_files
 #                           the very first one.
 #  2) be sure 'restart_time' is set to the day and time that you want to
 #     restart from if not the initial time.
-#
-#  3) be sure the prior inflation files are re-staged 
-#     STAGE_INFLATION FALSE => no restage, default setting when case is first created
-#     STAGE_INFLATION TRUE  => you are starting from a previous step or
-#                              from the initial time            
-#
-#
-#
 
 set restart_time = $init_time
-set STAGE_INFLATION = FALSE
-
 
 # get the settings for this case from the CESM environment
 cd ${caseroot}
@@ -470,7 +534,7 @@ if ( \${CONTINUE_RUN} == TRUE ) then
          echo "\${CASE}.cpl\${inst_string}.r.\${restart_time}.nc"    >! rpointer.drv\${inst_string}
          echo "\${CASE}.clm2\${inst_string}.r.\${restart_time}.nc"   >! rpointer.lnd\${inst_string}
          echo "\${CASE}.datm\${inst_string}.r.\${restart_time}.nc"   >! rpointer.atm\${inst_string}
-         echo "\${CASE}.datm\${inst_string}.rs1.\${restart_time}.nc" >> rpointer.atm\${inst_string}
+         echo "\${CASE}.datm\${inst_string}.rs1.\${restart_time}.bin" >> rpointer.atm\${inst_string}
          echo "\${CASE}.mosart\${inst_string}.r.\${restart_time}.nc" >! rpointer.rof\${inst_string}
 
          @ inst ++
@@ -478,7 +542,7 @@ if ( \${CONTINUE_RUN} == TRUE ) then
 
       # If the multi-driver is not being used,
       # there is only a single coupler restart file.
-      echo "\${CASE}.cpl.r.\${restart_time}.nc" >! rpointer.drv
+      # echo "\${CASE}.cpl.r.\${restart_time}.nc" >! rpointer.drv
 
    endif
 
@@ -508,12 +572,12 @@ else     # CONTINUE_RUN == FALSE
          exit 8
       endif
 
+      if ( -e    ${stagedir}/${refcase}.cpl\${inst_string}.r.${init_time}.nc ) then
+         ${LINK} ${stagedir}/${refcase}.cpl\${inst_string}.r.${init_time}.nc .
+      endif
+
       if (-e     ${stagedir}/${refcase}.mosart\${inst_string}.r.${init_time}.nc ) then
          ${LINK} ${stagedir}/${refcase}.mosart\${inst_string}.r.${init_time}.nc .
-      else
-        echo "WARNING: ${stagedir}/${refcase}.mosart\${inst_string}.r.${init_time}.nc does not exist."
-        echo "       Check your 'reftimestamp' setting, or maybe your 'stagedir' or 'refcase' or ..."
-        echo "       If this is not a mistake, set finidat_rtm = ' ', within mosart namelist or input file"
       endif
 
       @ inst ++
@@ -522,93 +586,6 @@ else     # CONTINUE_RUN == FALSE
    echo "All files set to run the FIRST experiment step at time" $init_time
 
 endif
-
-   #----------------------------------------------------------------------
-   # This block modifies the inflation rpointer files (priorinf_pointer_d{01-03}.txt)
-   # such that the DART code uses the inflation files (clm_output_priorinf*.nc) from the 
-   # previous time step (e.g. restart_time)
-   # e.g. the following files:
-   # clm_output_priorinf_mean_d01.2011-01-03-00000.nc
-   # clm_output_priorinf_sd_d01.2011-01-03-00000.nc
-   # would be used to apply inflation for time step: 2011-01-04
-   #----------------------------------------------------------------------
-
-if ( \${STAGE_INFLATION} == TRUE) then
-
-# Confirm inflation is being used.
-
-set  MYSTRING = \`grep inf_flavor input.nml\`
-set  MYSTRING = \`echo \$MYSTRING | sed -e "s#[=,'\.]# #g"\`
-set  PRIOR_INF = \$MYSTRING[2]
-set  POSTE_INF = \$MYSTRING[3]
-
-  if ( \$PRIOR_INF != 0 ) then
-
-    if  ( \${CONTINUE_RUN} == FALSE) then
-       # Generate cookie such that fill_inflation_restart 
-       # generates inflation files
-
-       date >! \${RUNDIR}/clm_inflation_cookie
-
-    else  # CONTINUE_RUN=TRUE
-
-         if ( ! -e priorinf_pointer_d01.txt ) then
-
-         echo "ERROR: priorinf_pointer_d01.txt file not found"
-         echo "At least 1 domain pointer file should exist if assimilation run is re-staged"
-         echo "Prior inflation files will not be re-staged"
-         exit 2
-
-         endif
-
-       @ domaincount = 0
-       echo "     "
-       echo "Re-setting priorinf pointer files for " \$restart_time
-       echo "     "
-
-     foreach POINTERFILE ( priorinf_pointer*.txt )
-
-        @ domaincount ++
-
-        set POINTERFILE = \`printf priorinf_pointer_d%02d.txt \$domaincount\`
-        echo "Located inflation pointer file: " \$POINTERFILE
-        set DOMAIN = \`printf _d%02d \$domaincount\`
-        set FILE   = \`printf clm_output_priorinf_mean\${DOMAIN}.\${restart_time}.nc\`
-
-         if ( ! -e \${FILE} ) then
-         echo "ERROR: \${FILE} not found"
-         echo "This file must exist to be inserted in \${POINTERFILE}"
-         echo "Prior inflation file will not be re-staged"
-         exit 3
-         endif
-
-        set SDFILE = \`echo \$FILE | sed -e "s#mean#sd#"\`
-        echo "Inserting the prior inflation file into pointer: " \$FILE
-        echo \$FILE   >! \$POINTERFILE
-        echo \$SDFILE >> \$POINTERFILE
-
-     end
-
-     echo "The priorinf pointer files are reset to rerun experiment at: " \$restart_time
-     echo "    "
-
-    endif
-
-  else   # \$PRIOR_INF==0
-
-    echo "Warning: Prior inflation is turned off for this assimilation"
-    echo "Inflation files will not be re-staged"
-    echo "Check your input.nml inflation settings"
-
-  endif
-
-   if ( \$POSTE_INF != 0 ) then
-      echo "ERROR: stage_cesm_files not configured to stage posterior inflation files."
-      exit 4
-   endif
-
-endif
-
 exit 0
 
 EndOfText
@@ -643,6 +620,7 @@ endif
 
 ${BUILD_WRAPPER} ./case.build || exit 9
 
+
 # ==============================================================================
 # What to do next
 # ==============================================================================
@@ -665,7 +643,7 @@ Time to check the case.
 
 5) IF NEEDED, compile all the DART executables by
    cd  ${dartroot}/models/clm/work
-   ./quickbuild.sh
+   ./quickbuild.csh -mpi
 
 6) Modify the case to enable data assimilation and
    run DART by executing

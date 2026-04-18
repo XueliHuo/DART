@@ -27,6 +27,7 @@ fill_inflation_restart
 obs_diag
 obs_seq_to_netcdf
 obs_sequence_tool
+obs_impact_tool
 )
 
 model_serial_programs=(

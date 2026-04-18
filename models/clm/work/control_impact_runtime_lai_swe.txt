@@ -1,0 +1,6 @@
+                        SNOW_WATER                        QTY_CARBON          0.000000
+                        SNOW_WATER               QTY_LEAF_AREA_INDEX          0.000000
+                   LEAF_AREA_INDEX                QTY_SNOW_THICKNESS          0.000000
+                   LEAF_AREA_INDEX                    QTY_SNOW_WATER          0.000000
+                   LEAF_AREA_INDEX                      QTY_SOIL_ICE          0.000000
+                   LEAF_AREA_INDEX             QTY_SOIL_LIQUID_WATER          0.000000

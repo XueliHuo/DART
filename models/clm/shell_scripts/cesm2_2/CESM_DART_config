@@ -32,10 +32,10 @@
 # -- Submit the job using ${CASEROOT}/${CASE}.submit
 #
 # ==============================================================================
-# Get the environment of the case 
+# Get the environment of the case
 # ==============================================================================
 
-source DART_params.csh
+source DART_params_LAI_SIF_SWE.csh
 
 # OBSROOT  should reference the stockpile of observation sequence files.
 # dartroot should reference the base portion of the DART code tree.
@@ -284,16 +284,22 @@ Check the DART configuration:
    cd ${CASEROOT} 
    ./xmlquery --partial ASSIMILATION 
    ./xmlchange DATA_ASSIMILATION_LND=TRUE
-   ./xmlchange DATA_ASSIMILATION_CYCLES=2
+
+   cp ${dartroot}/models/clm/work/control_impact_runtime_lai_sif_swe.txt ${rundir}
+   cp ${dartroot}/models/clm/work/input.nml.lai.sif.swe.updateall ${CASEROOT}
+   cp ${dartroot}/models/clm/work/input.nml.lai.sif.swe.updatesweonly ${CASEROOT}
 
 2) Modify what you need to in the DART namelist file, i.e. ${CASEROOT}/input.nml
 
 3) If you have recompiled any part of the DART system, 'stage_dart_files'
    will copy them into the correct places.
 
-4) Submit the CESM job in the normal way.
+4) If you stage your own inflation files, make sure you read the INFLATION section
+   in ${CASEROOT}/CESM2_0_DART_config
 
-5) You can use ${CASEROOT}/stage_cesm_files
+5) Submit the CESM job in the normal way.
+
+6) You can use ${CASEROOT}/stage_cesm_files
    to stage files to restart a run. Make sure you check the script to
    specify the correct date to use for the restart. Pay attention to
    updating the pointer files to use the desired inflation files.

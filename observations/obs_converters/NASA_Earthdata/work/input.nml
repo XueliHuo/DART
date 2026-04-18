@@ -37,14 +37,15 @@
 
 
 &netCDF_to_obs_nml
-   input_file          = '../data/GIMMS3g/LAI_mean_monthly_1981-2015.nc4'
-   output_file_base    = 'obs_seq.out'
-   lon_bounds          =   0.0, 360.0
-   lat_bounds          = -90.0,  90.0
+   input_file          = '/uufs/chpc.utah.edu/common/home/u6051105/Obs/WUS_LAI_regrid_2003_2010.nc'
+   output_file_base    = '/uufs/chpc.utah.edu/common/home/u6051105/Obs/LAI_obs_seq/obs_seq.out'
+   lon_bounds          =  230.0, 260.0
+   lat_bounds          =  25.9162, 50.4189
    debug               = .FALSE.
    observation_varname          = 'LAI'
-   observation_type             = 'GIMMS_LEAF_AREA_INDEX'
-   obs_error_standard_deviation = 0.2
+   observationstd_varname        = 'LAI_STD'
+   observation_type             = 'LEAF_AREA_INDEX'
+   valueforzerostd = 0
    /
 
 

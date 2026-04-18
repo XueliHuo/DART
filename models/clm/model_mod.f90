@@ -80,6 +80,7 @@ use     obs_kind_mod, only : QTY_SOIL_TEMPERATURE,       &
                              QTY_SOIL_CARBON,            &
                              QTY_LATENT_HEAT_FLUX,       &
                              QTY_LANDMASK,               &
+                             QTY_SNOW_WATER,             &
                              get_index_for_quantity,     &
                              get_name_for_quantity,      &
                              get_quantity_for_type_of_obs
@@ -1291,7 +1292,7 @@ select case( obs_kind )
       call get_grid_vertval(state_handle, ens_size, location, obs_kind, &
                             expected_obs, istatus)
 
-   case ( QTY_SNOWCOVER_FRAC, QTY_LEAF_AREA_INDEX, &
+   case ( QTY_SNOW_WATER, QTY_SNOWCOVER_FRAC, QTY_LEAF_AREA_INDEX, &
           QTY_LEAF_CARBON,   QTY_LIVE_STEM_CARBON,   QTY_DEAD_STEM_CARBON, &
           QTY_LEAF_NITROGEN, QTY_LIVE_STEM_NITROGEN, QTY_DEAD_STEM_NITROGEN, &
           QTY_WATER_TABLE_DEPTH, QTY_VEGETATION_TEMPERATURE, &

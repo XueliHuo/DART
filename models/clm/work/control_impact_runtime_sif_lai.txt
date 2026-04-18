@@ -1,0 +1,4 @@
+                    HARMONIZED_SIF                        QTY_CARBON          0.000000
+                    HARMONIZED_SIF               QTY_LEAF_AREA_INDEX          0.000000
+                   LEAF_AREA_INDEX                 QTY_LEAF_NITROGEN          0.000000
+                   LEAF_AREA_INDEX    QTY_SOLAR_INDUCED_FLUORESCENCE          0.000000

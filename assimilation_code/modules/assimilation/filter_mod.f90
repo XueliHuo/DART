@@ -80,11 +80,12 @@ use io_filenames_mod,      only : io_filenames_init, file_info_type, &
 use direct_netcdf_mod,     only : finalize_single_file_io, write_augmented_state, &
                                   nc_get_num_times
 
-use state_structure_mod,   only : get_num_domains
+use state_structure_mod,   only : get_num_domains,get_model_variable_indices,get_variable_name
 
 use forward_operator_mod,  only : get_obs_ens_distrib_state
 
 use quality_control_mod,   only : initialize_qc
+use netcdf
 
 !------------------------------------------------------------------------------
 
@@ -350,6 +351,9 @@ type(file_info_type) :: file_info_all
 logical :: all_gone, allow_missing
 
 real(r8), allocatable   :: prior_qc_copy(:)
+integer               :: i, dummy_i,dummy_j,dummy_k,dummy_var,domain
+integer(i8)           :: state_index
+character     (len=NF90_MAX_NAME    ) :: varname
 
 call filter_initialize_modules_used() ! static_init_model called in here
 
@@ -799,12 +803,23 @@ AdvanceTime : do
 
    if(do_ss_inflate(prior_inflate)) then
       call trace_message('Before prior inflation damping and prep')
-
       if (inf_damping(PRIOR_INF) /= 1.0_r8) then
          call prepare_to_update_copies(state_ens_handle)
-         state_ens_handle%copies(PRIOR_INF_COPY, :) = 1.0_r8 + &
-            inf_damping(PRIOR_INF) * (state_ens_handle%copies(PRIOR_INF_COPY, :) - 1.0_r8)
+      do i = 1, state_ens_handle%my_num_vars  ! loop over the state elements a processor owns
+            state_index = state_ens_handle%my_vars(i) !   find the index of this element in the state vector
+            call get_model_variable_indices(state_index, dummy_i, dummy_j, dummy_k, dummy_var, domain) ! get the domain for this index.  This call also gives the i,j,k, variable, but we only care about the domain
+            varname = get_variable_name(domain, dummy_var)
+            if (domain == 1 .and. trim(varname) == 'leafn') then
+                state_ens_handle%copies(PRIOR_INF_COPY, i) = 1.0_r8 + &
+                    0.4 * (state_ens_handle%copies(PRIOR_INF_COPY, i) - 1.0_r8)  ! note (PRIOR_INF_COPY, i)
+            else
+                state_ens_handle%copies(PRIOR_INF_COPY, i) = 1.0_r8 + &
+                    inf_damping(PRIOR_INF) * (state_ens_handle%copies(PRIOR_INF_COPY, i) - 1.0_r8)  ! note (PRIOR_INF_COPY, i)
+            endif
+      enddo
       endif
+                !state_ens_handle%copies(PRIOR_INF_COPY, :) = 1.0_r8 + &
+                !    inf_damping(PRIOR_INF) * (state_ens_handle%copies(PRIOR_INF_COPY, :) - 1.0_r8)
 
       call filter_ensemble_inflate(state_ens_handle, PRIOR_INF_COPY, prior_inflate, &
                                    ENS_MEAN_COPY)
